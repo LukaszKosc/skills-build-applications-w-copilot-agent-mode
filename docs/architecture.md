@@ -1,49 +1,66 @@
-# OctoFit Tracker architecture
+# OctoFit Tracker — architektura
 
-OctoFit Tracker is a three-tier application for a school fitness program. The starter code includes API contracts and intentionally incomplete implementation points so you can use GitHub Copilot agent mode in a test-driven loop.
+OctoFit Tracker dzieli odpowiedzialności na warstwy:
 
-![Three-tier OctoFit architecture](../.github/images/octofit-architecture.svg)
+- **Prezentacja:** Vite i React na porcie `5173`
+- **Logika:** Express API na porcie `8000`
+- **Dane:** MongoDB na porcie `27017`
 
-## Tier boundaries
+Komunikacja frontend–backend odbywa się przez REST API. Prezentacja nie powinna bezpośrednio obsługiwać danych MongoDB, a logika API powinna być oddzielona od komponentów interfejsu.
 
-- **Presentation tier**: React 19, Vite, React Router, Bootstrap, and a shared API client in `octofit-tracker/frontend/src`.
-- **Logic tier**: Express and TypeScript routes/services in `octofit-tracker/backend/src` expose `/api/*` behavior on port `8000`.
-- **Data tier**: Mongoose models and seed data in `octofit-tracker/backend/src/models` and `src/scripts/seed.ts` persist to MongoDB on port `27017`.
+## Presentation tier
 
-## Ports and environment rules
+- Presentation tier decision: React 19 components use React Router for four capability pages and the shared API client for every backend request.
 
-- MongoDB: `27017`
-- Express API: `8000`
-- Vite frontend: `5173`
-- The browser calls relative `/api` paths. Vite proxies them to `http://localhost:8000`, so the unauthenticated API port stays private in Codespaces. `VITE_API_BASE_URL` can override the base URL.
+## Logic tier
 
-## API contract
+- Logic tier decision: Express routes under `/api/` delegate validation and aggregation behavior to explicit service functions, while Mongoose schemas own field validation.
 
-| Capability | Method and path | Expected behavior |
-| --- | --- | --- |
-| Activity tracking | `GET /api/activities`, `POST /api/activities` | List and create valid activity records. POST accepts `userId`, `teamId`, `type`, and `minutes`; `userId` and `teamId` must be well-formed IDs for an existing user and team; otherwise respond with a deliberate 4xx (never a 500 from a cast error). A created activity stores the submitted `user`, `team`, `type`, and `minutes` plus computed `points` and `occurredAt`. |
-| Teams | `GET /api/teams`, `POST /api/teams` | List and create teams with members. Created and listed teams keep the submitted `name` and `mascot`. Reject a team without a name with `400`. |
-| Leaderboard | `GET /api/leaderboard` | Return teams ordered by the sum of their activity points, highest first. Each entry has `teamName`, `totalPoints`, and a 1-based `rank`. |
-| Workout suggestions | `GET /api/workouts/suggestions/:userEmail` | Recommend workouts from recent activity patterns for the matching seeded user's email address. The first suggestion's `focus` matches that user's goal or recent activity, with a `reason` explaining why. An email with no matching user returns a deliberate 4xx (for example, `404`). |
+## Data tier
 
-## Implementation decisions
+- Data tier decision: Mongoose stores users, teams, activities, and workout suggestions in MongoDB on port `27017`; seed operations use stable upserts and preserve unrelated records.
 
-Record your plan here before editing code.
+## Komponenty
 
-- Presentation tier decision:
-- Logic tier decision:
-- Data tier decision:
-- Activity tracking approach:
-- Team management approach:
-- Leaderboard approach:
-- Workout suggestions approach:
+- `octofit-tracker/frontend` — aplikacja Vite/React
+- `octofit-tracker/backend` — serwer Express
+- MongoDB — magazyn danych aplikacji
+
+## Activity tracking
+
+- Activity tracking approach: Add required user, team, type, minutes, points, and timestamp fields through a Mongoose schema, then expose create/list routes and calculate activity points in a service.
+
+## Team management
+
+- Team management approach: Add teams with required names and mascots plus a default empty members array, expose create/list routes, and validate referenced user IDs and memberships.
+
+## Leaderboard
+
+- Leaderboard approach: Aggregate activity points by team in the data layer or an explicit service, sort descending, and assign ranks before returning the leaderboard.
+
+## Workout suggestions
+
+- Workout suggestions approach: Match an existing user by email to the user's fitness goal or recent activity pattern, filter the Workout collection by focus, and return a clear reason for each suggestion.
+
+## Zasady
+
+- Brak uwierzytelniania w bieżącym zakresie
+- Oddzielone odpowiedzialności prezentacji, logiki i danych
+- Małe zmiany tworzone z testami
+- Brak commitów i pushy w toku wdrażania funkcji
 
 ## Test plan
 
-Record the commands you run and what each failure means.
-
-- Data-tier command: `npm run test:data --prefix octofit-tracker/backend`
-- API command: `npm run test:api --prefix octofit-tracker/backend`
-- Frontend command: `npm test --prefix octofit-tracker/frontend`
-- Backend build command: `npm run build --prefix octofit-tracker/backend`
-- Frontend build command: `npm run build --prefix octofit-tracker/frontend`
+1. Establish the data baseline:
+   ```bash
+   npm run test:data --prefix octofit-tracker/backend
+   ```
+2. Establish and implement the API contract baseline:
+   ```bash
+   npm run test:api --prefix octofit-tracker/backend
+   ```
+3. Implement presentation behavior and validate accessible loading, empty, success, and error states:
+   ```bash
+   npm test --prefix octofit-tracker/frontend
+   ```
+4. Build and run the complete contract suite only after the smaller tiers pass.
